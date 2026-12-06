@@ -9,7 +9,7 @@ import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 
 const OUT = process.env.VISUALCI_OUT ?? path.join(__dirname, "..", "visualci-out");
-const NOW = Date.parse(process.env.VISUALCI_NOW ?? "2030-01-14T09:00:00Z");
+const NOW = Date.parse(process.env.VISUALCI_NOW ?? "2030-01-14T08:31:00Z");
 
 const widths = { desktop: 1440, phone: 390 } as const;
 const modes = ["light", "dark"] as const;
@@ -40,10 +40,21 @@ async function settle(page: Page) {
 }
 
 async function shoot(page: Page, name: string, width: number, mode: Mode) {
+  // Move the mouse away so nothing is shown hovered.
+  await page.mouse.move(0, 0);
   await settle(page);
   const file = path.join(OUT, name, `${width}-${mode}.png`);
   fs.mkdirSync(path.dirname(file), { recursive: true });
+  // Grow the viewport to the whole page, so that fixed bars (the phone
+  // layout's navigation) sit at the bottom of the page rather than over it.
+  const viewport = page.viewportSize()!;
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  if (height > viewport.height) {
+    await page.setViewportSize({ width: viewport.width, height });
+    await settle(page);
+  }
   await page.screenshot({ path: file, fullPage: true, animations: "disabled", caret: "hide" });
+  await page.setViewportSize(viewport);
 }
 
 async function prepare(page: Page, mode: Mode, width: number) {
@@ -102,7 +113,7 @@ for (const [device, width] of Object.entries(widths)) {
         await shoot(page, "event-types/list", width, mode);
 
         // The confirmation dialog for deleting an event type.
-        const options = page.locator('[data-testid^="event-type-options-"]').first();
+        const options = page.locator('[data-testid^="event-type-options-"]').filter({ visible: true }).first();
         await options.click();
         await page.getByRole("menuitem", { name: /delete/i }).click();
         await expect(page.getByRole("dialog")).toBeVisible();

@@ -25,9 +25,11 @@ env:
   NEXT_PUBLIC_IS_E2E: 1
   TZ: UTC
   # The seed runs with its clock frozen here, and the server's clock starts a
-  # little later, so bookings and free times are the same on every run.
+  # little later, so bookings and free times are the same on every run. Today's
+  # first free time stays 11:00 (two hours' notice) until 09:00, so the run has
+  # 29 minutes from the server's start.
   VISUALCI_SEED_NOW: 2030-01-14T07:58:00Z
-  VISUALCI_NOW: 2030-01-14T09:00:00Z
+  VISUALCI_NOW: 2030-01-14T08:31:00Z
 
 jobs:
   screenshots:
