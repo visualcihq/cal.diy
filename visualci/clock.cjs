@@ -1,11 +1,11 @@
-// Loaded with `node --import` so that screenshots don't change from one run to
-// the next: the clock starts at VISUALCI_NOW (and keeps running, unless
+// Loaded with `node --require` (CommonJS, because the seed runs under
+// ts-node) so that screenshots don't change from one run to the next: the clock starts at VISUALCI_NOW (and keeps running, unless
 // VISUALCI_FREEZE is set: the seed uses a frozen clock so that every booking
 // it makes lands on the same minute however long it takes), and with
 // VISUALCI_SEED set, Math.random and crypto.randomUUID are seeded too (for the
 // sample data generator only; the server keeps real randomness).
-import crypto from 'node:crypto';
-import { syncBuiltinESMExports } from 'node:module';
+const crypto = require('node:crypto');
+const { syncBuiltinESMExports } = require('node:module');
 
 const start = Date.parse(process.env.VISUALCI_NOW ?? '');
 
