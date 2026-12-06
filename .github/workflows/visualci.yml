@@ -1,0 +1,81 @@
+# Screenshots of the main screens on every pull request, compared in VisualCI
+# with the approved ones: https://app.visualci.com/visualcihq/cal-diy
+name: VisualCI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: visualci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/calendso
+  DATABASE_DIRECT_URL: postgresql://postgres:postgres@localhost:5432/calendso
+  NEXT_PUBLIC_WEBAPP_URL: http://localhost:3000
+  NEXT_PUBLIC_WEBSITE_URL: http://localhost:3000
+  NEXTAUTH_URL: http://localhost:3000
+  NEXTAUTH_SECRET: visualci-not-a-secret
+  CALENDSO_ENCRYPTION_KEY: visualci-not-a-secret-0123456789
+  ALLOWED_HOSTNAMES: '"localhost:3000"'
+  CALCOM_TELEMETRY_DISABLED: 1
+  NEXT_PUBLIC_IS_E2E: 1
+  TZ: UTC
+  # The seed runs with its clock frozen here, and the server's clock starts a
+  # little later, so bookings and free times are the same on every run.
+  VISUALCI_SEED_NOW: 2030-01-14T07:58:00Z
+  VISUALCI_NOW: 2030-01-14T09:00:00Z
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: calendso
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+        ports:
+          - 5432:5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/yarn-install
+      - run: yarn prisma generate
+      - name: Migrate and seed the database
+        run: |
+          yarn workspace @calcom/prisma db-deploy
+          VISUALCI_SEED=1 VISUALCI_FREEZE=1 VISUALCI_NOW=$VISUALCI_SEED_NOW \
+            NODE_OPTIONS="--import $PWD/visualci/clock.mjs" yarn workspace @calcom/prisma seed-basic
+      - name: Build
+        run: NODE_OPTIONS="--max_old_space_size=8192" yarn build
+      - name: Start the app
+        run: |
+          yarn workspace @calcom/web copy-app-store-static
+          NODE_OPTIONS="--import $PWD/visualci/clock.mjs" nohup yarn workspace @calcom/web start -p 3000 > server.log 2>&1 &
+          npx --yes wait-on -t 180000 http://localhost:3000/auth/login
+      - run: npx playwright install --with-deps chromium
+      - name: Take the screenshots
+        run: npx playwright test -c visualci/playwright.config.ts
+      - if: failure()
+        run: tail -100 server.log
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/visualci
+          retention-days: 7
+      - uses: DocSpring/visualci/clients/github-action@v0.2.33
+        if: ${{ !cancelled() }}
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
