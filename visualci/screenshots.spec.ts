@@ -131,6 +131,13 @@ for (const [device, width] of Object.entries(widths)) {
         await page.goto("/settings/my-account/profile");
         await expect(page.locator("#username, [name=username]").first()).toBeVisible();
         await shoot(page, "settings/profile", width, mode);
+
+        // The confirmation dialog for changing the username.
+        await page.getByTestId("username-input").fill("pro-example");
+        const update = page.getByTestId("update-username-btn").filter({ visible: true }).first();
+        await update.click();
+        await expect(page.getByRole("dialog")).toBeVisible();
+        await shoot(page, "settings/change-username-dialog", width, mode);
       });
     });
   }
